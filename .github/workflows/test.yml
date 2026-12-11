@@ -6,20 +6,15 @@ on:
   workflow_dispatch:
 
 jobs:
-  cask-shim:
-    name: Homebrew cask fix (fix-cli-symlink branch)
+  homebrew:
+    name: Homebrew install gives a working paperquire command
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Install from the cask branch
+      - name: Install with Homebrew
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
-        run: |
-          brew tap paperquire/paperquire
-          tap="$(brew --repository paperquire/paperquire)"
-          git -C "$tap" fetch -q origin fix-cli-symlink
-          git -C "$tap" checkout -q FETCH_HEAD
-          brew install --cask paperquire/paperquire/paperquire
+        run: brew install --cask paperquire/paperquire/paperquire
       - name: The paperquire command works through Homebrew
         run: |
           set -euo pipefail
