@@ -1,52 +1,83 @@
-name: Test Action
+name: Test
 
 on:
-  workflow_dispatch:  # Manual trigger only — requires bundled CLI in Docker image
+  push:
+  pull_request:
+  workflow_dispatch:
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  render:
+    name: Render on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Create sample Markdown
-        run: |
-          mkdir -p docs
-          cat > docs/sample.md << 'MARKDOWN'
-          # Sample Document
-
-          This is a test document for the PaperQuire render action.
-
-          ## Section One
-
-          Lorem ipsum dolor sit amet, consectetur adipiscing elit.
-
-          ## Section Two
-
-          - Item one
-          - Item two
-          - Item three
-
-          | Header A | Header B |
-          |----------|----------|
-          | Cell 1   | Cell 2   |
-          | Cell 3   | Cell 4   |
-          MARKDOWN
-
-      - name: Run render action
+      - name: Render one file
+        id: one
         uses: ./
-        id: render
         with:
-          files: 'docs/*.md'
-          output: build/pdfs
+          files: sample.md
+          template: technical-design
+          output: out/one
+          args: --toc --page-size A4
 
-      - name: Verify output
+      - name: Render a folder recursively
+        id: many
+        uses: ./
+        with:
+          files: test/docs/**/*.md
+          template: executive-report
+          output: out/many
+
+      - name: Check outputs
+        shell: bash
+        env:
+          ONE: ${{ steps.one.outputs.pdf-files }}
+          ONE_COUNT: ${{ steps.one.outputs.count }}
+          MANY: ${{ steps.many.outputs.pdf-files }}
+          MANY_COUNT: ${{ steps.many.outputs.count }}
         run: |
-          echo "Generated files:"
-          echo "${{ steps.render.outputs.pdf-files }}"
-          test -f build/pdfs/sample.pdf && echo "PDF generated successfully" || (echo "PDF not found" && exit 1)
+          set -euo pipefail
+          echo "one: $ONE_COUNT -> $ONE"; echo "many: $MANY_COUNT -> $MANY"
+          test "$ONE_COUNT" = 1
+          test "$MANY_COUNT" = 2
+          for f in $ONE $MANY; do
+            test "$(head -c 5 "$f")" = "%PDF-" || { echo "not a PDF: $f"; exit 1; }
+            echo "ok: $f ($(wc -c < "$f") bytes)"
+          done
 
       - uses: actions/upload-artifact@v4
         with:
-          name: test-pdfs
-          path: build/pdfs/
+          name: pdfs-${{ matrix.os }}
+          path: out/
+
+  rejects-unsupported-runner:
+    name: Fails clearly on Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: render
+        uses: ./
+        continue-on-error: true
+        with:
+          files: sample.md
+      - name: Expect failure
+        run: test "${{ steps.render.outcome }}" = failure
+
+  rejects-unknown-template:
+    name: Fails clearly on an unknown template
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - id: render
+        uses: ./
+        continue-on-error: true
+        with:
+          files: sample.md
+          template: no-such-template
+      - name: Expect failure
+        run: test "${{ steps.render.outcome }}" = failure
