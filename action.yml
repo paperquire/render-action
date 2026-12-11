@@ -1,32 +1,72 @@
 name: 'PaperQuire Render'
-description: 'Render Markdown files to branded, print-ready PDFs using PaperQuire'
+description: 'Render Markdown files to branded, print-ready PDFs with PaperQuire. Runs on macOS (Apple Silicon) runners.'
 author: 'PaperQuire'
 
 inputs:
   files:
-    description: 'Glob pattern for Markdown files (e.g. docs/*.md)'
+    description: 'Markdown files to render: one or more glob patterns separated by spaces or newlines (e.g. docs/*.md or docs/**/*.md)'
     required: true
   template:
-    description: 'Template ID to use for rendering'
+    description: 'Template ID (run `paperquire templates` to list them) or a path to a .pqt template file'
     required: false
     default: 'minimal-clean'
   output:
-    description: 'Output directory for generated PDFs'
+    description: 'Directory for the generated PDFs'
     required: false
     default: 'output/'
+  args:
+    description: 'Extra paperquire render flags, e.g. --toc --page-size A4 --watermark DRAFT'
+    required: false
+    default: ''
+  license:
+    description: 'PaperQuire license token (store it as a secret). Without one the free tier renders up to 3 files per day.'
+    required: false
+    default: ''
 
 outputs:
   pdf-files:
     description: 'Newline-separated list of generated PDF file paths'
+    value: ${{ steps.render.outputs.pdf-files }}
+  count:
+    description: 'Number of PDFs generated'
+    value: ${{ steps.render.outputs.count }}
 
 branding:
   icon: 'file-text'
   color: 'blue'
 
 runs:
-  using: 'docker'
-  image: 'Dockerfile'
-  args:
-    - ${{ inputs.files }}
-    - ${{ inputs.template }}
-    - ${{ inputs.output }}
+  using: 'composite'
+  steps:
+    - name: Check runner
+      shell: bash
+      run: |
+        if [ "$RUNNER_OS" != "macOS" ] || [ "$RUNNER_ARCH" != "ARM64" ]; then
+          echo "::error::PaperQuire Render needs a macOS Apple Silicon runner. Use runs-on: macos-15 or macos-latest. Got $RUNNER_OS/$RUNNER_ARCH."
+          exit 1
+        fi
+
+    - name: Install PaperQuire
+      shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: '1'
+        HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        HOMEBREW_NO_ENV_HINTS: '1'
+      run: |
+        if command -v paperquire >/dev/null 2>&1; then
+          echo "PaperQuire is already installed."
+        else
+          brew install --cask paperquire/paperquire/paperquire
+        fi
+        brew list --cask --versions paperquire || true
+
+    - name: Render
+      id: render
+      shell: bash
+      env:
+        INPUT_FILES: ${{ inputs.files }}
+        INPUT_TEMPLATE: ${{ inputs.template }}
+        INPUT_OUTPUT: ${{ inputs.output }}
+        INPUT_ARGS: ${{ inputs.args }}
+        PAPERQUIRE_LICENSE: ${{ inputs.license }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/render.sh"
