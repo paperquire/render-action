@@ -5,8 +5,14 @@
 # Written for the bash 3.2 that ships with macOS; globs (including **) are expanded by zsh.
 set -uo pipefail
 
-if ! command -v paperquire >/dev/null 2>&1; then
-  echo "::error::The paperquire command was not found on PATH. The install step should have put it there."
+# Call the CLI by its real path inside the app when it's there: older Homebrew installs put a
+# symlink on PATH that the app's wrapper can't follow.
+pq="/Applications/PaperQuire.app/Contents/Resources/bin/paperquire"
+if [[ ! -x "$pq" ]]; then
+  pq=$(command -v paperquire || true)
+fi
+if [[ -z "$pq" ]]; then
+  echo "::error::The paperquire command was not found. The install step should have put it on PATH."
   exit 1
 fi
 
@@ -16,7 +22,7 @@ read -r -a extra <<< "${INPUT_ARGS:-}"
 
 # The CLI renders unknown template IDs with a default instead of failing, so check first.
 if [[ "$template" != *.pqt && "$template" != */* ]]; then
-  listing=$(paperquire templates </dev/null 2>&1 | sed $'s/\x1b\\[[0-9;]*m//g')
+  listing=$("$pq" templates </dev/null 2>&1 | sed $'s/\x1b\\[[0-9;]*m//g')
   known=$(awk 'NF >= 2 && $1 ~ /^[a-z0-9-]+$/ {print $1}' <<< "$listing")
   if [[ -z "$known" ]]; then
     echo "::error::Could not list PaperQuire templates. The CLI said:"
@@ -74,7 +80,7 @@ for f in "${files[@]}"; do
   # A render that hangs fails after RENDER_TIMEOUT seconds instead of holding the job (no
   # coreutils timeout on macOS, so perl's alarm does it).
   perl -e 'alarm shift; exec @ARGV' "${RENDER_TIMEOUT:-300}" \
-    paperquire render "$f" --template "$template" -o "$out" ${extra[@]+"${extra[@]}"} </dev/null
+    "$pq" render "$f" --template "$template" -o "$out" ${extra[@]+"${extra[@]}"} </dev/null
   status=$?
   if [[ $status -eq 142 ]]; then
     echo "::error file=$f::Rendering $f took longer than ${RENDER_TIMEOUT:-300} seconds and was stopped."

@@ -6,26 +6,33 @@ on:
   workflow_dispatch:
 
 jobs:
-  diagnose:
-    name: Diagnose CLI on macos-15 (temporary)
+  cask-shim:
+    name: Homebrew cask fix (fix-cli-symlink branch)
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Install
-        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install --cask paperquire/paperquire/paperquire
-      - name: Inspect
-        continue-on-error: true
+      - name: Install from the cask branch
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
-          set -x
-          sw_vers; uname -m; echo "HOME=$HOME"
-          ls -l /opt/homebrew/bin/paperquire
-          xattr -l /Applications/PaperQuire.app | head -5 || true
-          spctl -a -vv /Applications/PaperQuire.app 2>&1 || true
-          paperquire templates; echo "templates exit=$?"
-          /Applications/PaperQuire.app/Contents/MacOS/PaperQuire --cli templates; echo "direct exit=$?"
-          paperquire render sample.md -o diag.pdf -v; echo "render exit=$?"; ls -l diag.pdf || true
-          ls -la "$HOME/Library/Logs/PaperQuire" "$HOME/Library/Application Support/PaperQuire/logs" 2>/dev/null || true
-          tail -30 "$HOME/Library/Application Support/PaperQuire/logs/paperquire.log" 2>/dev/null || true
+          brew tap paperquire/paperquire
+          tap="$(brew --repository paperquire/paperquire)"
+          git -C "$tap" fetch -q origin fix-cli-symlink
+          git -C "$tap" checkout -q FETCH_HEAD
+          brew install --cask paperquire/paperquire/paperquire
+      - name: The paperquire command works through Homebrew
+        run: |
+          set -euo pipefail
+          ls -l "$(command -v paperquire)"
+          paperquire templates 2>&1 | grep -q technical-design
+          paperquire render sample.md -o shim.pdf
+          test "$(head -c 5 shim.pdf)" = "%PDF-"
+          echo "ok"
+      - name: Uninstall removes the command
+        run: |
+          brew uninstall --cask paperquire
+          if command -v paperquire; then echo "still installed"; exit 1; fi
+          test ! -e /Applications/PaperQuire.app
 
   render:
     name: Render on ${{ matrix.os }}
