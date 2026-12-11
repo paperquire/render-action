@@ -16,17 +16,35 @@ read -r -a extra <<< "${INPUT_ARGS:-}"
 
 # The CLI renders unknown template IDs with a default instead of failing, so check first.
 if [[ "$template" != *.pqt && "$template" != */* ]]; then
-  known=$(paperquire templates </dev/null 2>&1 | sed $'s/\x1b\\[[0-9;]*m//g' | awk 'NF >= 2 && $1 ~ /^[a-z0-9-]+$/ {print $1}')
+  listing=$(paperquire templates </dev/null 2>&1 | sed $'s/\x1b\\[[0-9;]*m//g')
+  known=$(awk 'NF >= 2 && $1 ~ /^[a-z0-9-]+$/ {print $1}' <<< "$listing")
+  if [[ -z "$known" ]]; then
+    echo "::error::Could not list PaperQuire templates. The CLI said:"
+    echo "$listing"
+    exit 1
+  fi
   if ! grep -qx -- "$template" <<< "$known"; then
     echo "::error::Unknown template \"$template\". Available templates: $(echo $known)"
     exit 1
   fi
 fi
 
+# Patterns may only contain path and wildcard characters. zsh does the expansion (bash 3.2 has
+# no **), and zsh glob qualifiers like *(e:...:) can run commands, so anything else is refused
+# and qualifiers are switched off as well.
+set -f
+for pattern in ${INPUT_FILES}; do
+  if [[ ! "$pattern" =~ ^[A-Za-z0-9._/*?@+,=~-]+$ || "$pattern" == -* ]]; then
+    echo "::error::Unsupported characters in files pattern \"$pattern\". Use paths with * ? and ** wildcards only."
+    exit 1
+  fi
+done
+set +f
+
 files=()
 while IFS= read -r f; do
   [[ -n "$f" ]] && files+=("$f")
-done < <(zsh -c 'setopt null_glob; for p in ${=1}; do for f in ${~p}; do [[ -f $f ]] && print -r -- $f; done; done' _ "${INPUT_FILES}")
+done < <(zsh -f -c 'setopt null_glob no_bare_glob_qual; for p in ${=1}; do for f in ${~p}; do [[ -f $f ]] && print -r -- $f; done; done' _ "${INPUT_FILES}")
 if [ "${#files[@]}" -eq 0 ]; then
   echo "::warning::No Markdown files matched: ${INPUT_FILES}"
   { echo "pdf-files="; echo "count=0"; } >> "$GITHUB_OUTPUT"

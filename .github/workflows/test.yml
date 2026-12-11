@@ -6,6 +6,27 @@ on:
   workflow_dispatch:
 
 jobs:
+  diagnose:
+    name: Diagnose CLI on macos-15 (temporary)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install --cask paperquire/paperquire/paperquire
+      - name: Inspect
+        continue-on-error: true
+        run: |
+          set -x
+          sw_vers; uname -m; echo "HOME=$HOME"
+          ls -l /opt/homebrew/bin/paperquire
+          xattr -l /Applications/PaperQuire.app | head -5 || true
+          spctl -a -vv /Applications/PaperQuire.app 2>&1 || true
+          paperquire templates; echo "templates exit=$?"
+          /Applications/PaperQuire.app/Contents/MacOS/PaperQuire --cli templates; echo "direct exit=$?"
+          paperquire render sample.md -o diag.pdf -v; echo "render exit=$?"; ls -l diag.pdf || true
+          ls -la "$HOME/Library/Logs/PaperQuire" "$HOME/Library/Application Support/PaperQuire/logs" 2>/dev/null || true
+          tail -30 "$HOME/Library/Application Support/PaperQuire/logs/paperquire.log" 2>/dev/null || true
+
   render:
     name: Render on ${{ matrix.os }}
     strategy:
