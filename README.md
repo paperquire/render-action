@@ -4,7 +4,7 @@ Render Markdown files to branded, print-ready PDFs in GitHub Actions, using the 
 templates and engine as the [PaperQuire](https://paperquire.com) desktop app: cover pages,
 tables of contents, Mermaid diagrams, callouts and your brand color.
 
-The action runs on **macOS Apple Silicon runners** (`macos-14` or `macos-15`). It installs
+The action runs on **macOS Apple Silicon runners** (`macos-15` or `macos-latest`). It installs
 PaperQuire with Homebrew and calls its `paperquire` command line.
 
 ## Usage
@@ -18,7 +18,7 @@ on:
 
 jobs:
   pdf:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -66,7 +66,7 @@ fourth. Free use is for personal, non-commercial projects. For work use or more 
 
 ## Why macOS?
 
-PaperQuire's released builds are for Apple Silicon. GitHub's `macos-14` and `macos-15`
+PaperQuire's released builds are for Apple Silicon. GitHub's `macos-15` and `macos-latest`
 runners are Apple Silicon and free for public repositories; private repositories are billed
 at GitHub's macOS rate.
 

@@ -71,7 +71,16 @@ i=0
 for f in "${files[@]}"; do
   out="${outs[$i]}"; i=$((i + 1))
   echo "Rendering $f -> $out (template: $template)"
-  if ! paperquire render "$f" --template "$template" -o "$out" ${extra[@]+"${extra[@]}"} </dev/null; then
+  # A render that hangs fails after RENDER_TIMEOUT seconds instead of holding the job (no
+  # coreutils timeout on macOS, so perl's alarm does it).
+  perl -e 'alarm shift; exec @ARGV' "${RENDER_TIMEOUT:-300}" \
+    paperquire render "$f" --template "$template" -o "$out" ${extra[@]+"${extra[@]}"} </dev/null
+  status=$?
+  if [[ $status -eq 142 ]]; then
+    echo "::error file=$f::Rendering $f took longer than ${RENDER_TIMEOUT:-300} seconds and was stopped."
+    exit 1
+  fi
+  if [[ $status -ne 0 ]]; then
     echo "::error file=$f::PaperQuire could not render $f. Check the flags in the args input. Without a license the free tier renders up to 3 files per day; pass a Pro license with the license input for more."
     exit 1
   fi

@@ -42,7 +42,7 @@ runs:
       shell: bash
       run: |
         if [ "$RUNNER_OS" != "macOS" ] || [ "$RUNNER_ARCH" != "ARM64" ]; then
-          echo "::error::PaperQuire Render needs a macOS Apple Silicon runner. Use runs-on: macos-14 (or macos-15). Got $RUNNER_OS/$RUNNER_ARCH."
+          echo "::error::PaperQuire Render needs a macOS Apple Silicon runner. Use runs-on: macos-15 or macos-latest. Got $RUNNER_OS/$RUNNER_ARCH."
           exit 1
         fi
 
