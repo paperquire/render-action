@@ -9,6 +9,7 @@ jobs:
   homebrew:
     name: Homebrew install gives a working paperquire command
     runs-on: macos-15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Install with Homebrew
@@ -19,7 +20,9 @@ jobs:
         run: |
           set -euo pipefail
           ls -l "$(command -v paperquire)"
-          paperquire templates 2>&1 | grep -q technical-design
+          # Read the whole output: closing the pipe early can hang PaperQuire 0.3.1.
+          templates=$(paperquire templates 2>&1)
+          grep -q technical-design <<< "$templates"
           paperquire render sample.md -o shim.pdf
           test "$(head -c 5 shim.pdf)" = "%PDF-"
           echo "ok"
@@ -36,6 +39,7 @@ jobs:
       matrix:
         os: [macos-15, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -81,6 +85,7 @@ jobs:
   rejects-unsupported-runner:
     name: Fails clearly on Linux
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - id: render
@@ -94,6 +99,7 @@ jobs:
   rejects-unknown-template:
     name: Fails clearly on an unknown template
     runs-on: macos-15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - id: render
